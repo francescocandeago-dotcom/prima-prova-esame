@@ -1,0 +1,98 @@
+import * as utentiRepository from '../repositories/utentiRepository.js';
+import { ErroreHttp } from '../utils/ErroreHttp.js';
+import { hashPassword, verificaPassword } from '../utils/password.js';
+import { firmaToken } from '../utils/token.js';
+
+function mappaUtente(utente) {
+  return {
+    id: utente.id,
+    nome: utente.nome,
+    cognome: utente.cognome,
+    email: utente.email,
+    ruolo: utente.ruolo,
+  };
+}
+
+export async function registra({ nome, cognome, email, password, ruolo }) {
+  if (
+    typeof nome !== 'string' ||
+    typeof cognome !== 'string' ||
+    typeof email !== 'string' ||
+    typeof password !== 'string'
+  ) {
+    throw new ErroreHttp(400, 'Nome, cognome, email e password sono obbligatori');
+  }
+
+  const nomePulito = nome.trim();
+  const cognomePulito = cognome.trim();
+  const emailPulita = email.trim().toLowerCase();
+  const ruoloFinale = ruolo ? ruolo.toUpperCase() : 'DIPENDENTE';
+
+  if (nomePulito === '' || cognomePulito === '') {
+    throw new ErroreHttp(400, 'Nome e cognome non possono essere vuoti');
+  }
+  if (nomePulito.length > 50 || cognomePulito.length > 50) {
+    throw new ErroreHttp(400, 'Nome e cognome possono avere al massimo 50 caratteri');
+  }
+  if (emailPulita === '' || !emailPulita.includes('@')) {
+    throw new ErroreHttp(400, 'Email non valida');
+  }
+  if (emailPulita.length > 100) {
+    throw new ErroreHttp(400, 'Email troppo lunga (massimo 100 caratteri)');
+  }
+  if (password.length < 8) {
+    throw new ErroreHttp(400, 'La password deve avere almeno 8 caratteri');
+  }
+  if (!['DIPENDENTE', 'REFERENTE'].includes(ruoloFinale)) {
+    throw new ErroreHttp(400, 'Ruolo non valido (deve essere DIPENDENTE o REFERENTE)');
+  }
+
+  const passwordHash = await hashPassword(password);
+
+  try {
+    const utente = await utentiRepository.inserisci({
+      nome: nomePulito,
+      cognome: cognomePulito,
+      email: emailPulita,
+      password: passwordHash,
+      ruolo: ruoloFinale,
+    });
+    return {
+      token: firmaToken(utente),
+      utente: mappaUtente(utente),
+    };
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') {
+      throw new ErroreHttp(409, 'Email già registrata');
+    }
+    throw err;
+  }
+}
+
+export async function login({ email, password }) {
+  if (typeof email !== 'string' || typeof password !== 'string') {
+    throw new ErroreHttp(400, 'Email e password sono obbligatorie');
+  }
+
+  const utente = await utentiRepository.trovaPerEmailConHash(email.trim().toLowerCase());
+  if (!utente || !(await verificaPassword(password, utente.password))) {
+    throw new ErroreHttp(401, 'Credenziali non valide');
+  }
+
+  return {
+    token: firmaToken(utente),
+    utente: mappaUtente(utente),
+  };
+}
+
+export async function profilo(utenteId) {
+  const utente = await utentiRepository.trovaPerId(utenteId);
+  if (!utente) {
+    throw new ErroreHttp(401, 'Token non valido');
+  }
+  return mappaUtente(utente);
+}
+
+export async function elencaDipendenti() {
+  return utentiRepository.trovaTuttiDipendenti();
+}
