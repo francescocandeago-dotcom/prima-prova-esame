@@ -248,7 +248,7 @@ export default function DashboardReferente() {
                   <td>{a.utente_nome} {a.utente_cognome}</td>
                   <td>{a.corso_titolo} ({a.durata_ore}h)</td>
                   <td>
-                    <span className={`badge badge-${a.stato.toLowerCase()}`}>
+                    <span className={`badge badge-${a.stato}`}>
                       {a.stato.replace('_', ' ')}
                     </span>
                   </td>
